@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SOMOS · Tower Defense</title>
+<style>
+:root{
+  --bg:#0a0e14;--panel:#111820;--border:#1e3050;
+  --gold:#f0c040;--red:#e04040;--green:#40c060;--blue:#4080e0;
+  --text:#d0e8ff;--muted:rgba(160,200,255,0.45);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+  font-family:'Segoe UI',sans-serif;color:var(--text);user-select:none;}
+#app{display:flex;flex-direction:column;width:100%;height:100%;}
+
+/* ── HUD ── */
+#hud{
+  flex-shrink:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:5px 10px;background:rgba(0,0,0,0.55);
+  border-bottom:2px solid var(--border);
+}
+.hstat{display:flex;align-items:center;gap:4px;font-size:clamp(10px,2.8vw,13px);}
+.hstat .icon{font-size:15px;}
+.hstat .val{font-weight:700;color:#fff;}
+.hstat .lbl{font-size:8px;color:var(--muted);letter-spacing:1px;}
+.hsep{width:1px;height:20px;background:var(--border);flex-shrink:0;}
+#wave-bar-wrap{flex:1;min-width:80px;max-width:180px;}
+#wave-bar-bg{height:6px;border-radius:3px;background:rgba(255,255,255,0.1);}
+#wave-bar{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--blue),#80c0ff);width:0%;transition:width .3s;}
+.hbtn{padding:4px 10px;border-radius:6px;cursor:pointer;font-size:clamp(9px,2.5vw,11px);
+  font-weight:700;letter-spacing:1px;border:none;transition:all .1s;white-space:nowrap;}
+.hbtn:active{transform:scale(.95);}
+.hbtn.start{background:linear-gradient(135deg,#1a4a1a,#0a2a0a);color:var(--green);
+  border:1px solid rgba(60,180,60,.35);}
+.hbtn.ff{background:rgba(255,255,255,.07);color:var(--muted);border:1px solid var(--border);}
+.hbtn.ff.on{color:var(--gold);border-color:rgba(240,192,64,.4);}
+
+/* ── MAIN ── */
+#main{flex:1;min-height:0;display:flex;overflow:hidden;}
+
+/* ── MAP ── */
+#map-wrap{flex:1;min-width:0;position:relative;overflow:hidden;cursor:pointer;}
+#map-canvas{display:block;image-rendering:pixelated;}
+
+/* ── SIDEBAR ── */
+#sidebar{
+  flex-shrink:0;width:clamp(120px,28vw,165px);
+  background:var(--panel);border-left:2px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sb-title{font-size:9px;color:var(--muted);letter-spacing:2px;
+  padding:5px 8px;border-bottom:1px solid var(--border);}
+#tower-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;}
+.tcard{
+  border-radius:8px;padding:6px 4px;cursor:pointer;
+  background:rgba(255,255,255,.04);border:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  transition:all .1s;
+}
+.tcard:hover{background:rgba(255,255,255,.09);border-color:rgba(160,200,255,.3);}
+.tcard.selected{border-color:var(--gold);background:rgba(240,192,64,.12);}
+.tcard.cant-afford{opacity:.4;cursor:not-allowed;}
+.tc-icon{font-size:clamp(18px,5vw,26px);}
+.tc-name{font-size:8px;color:var(--muted);letter-spacing:.5px;text-align:center;}
+.tc-cost{font-size:9px;color:var(--gold);font-weight:700;}
+
+/* info panel */
+#info-panel{flex:1;overflow-y:auto;padding:8px;border-top:1px solid var(--border);}
+#info-panel::-webkit-scrollbar{width:3px;}
+#info-panel::-webkit-scrollbar-thumb{background:rgba(160,200,255,.2);}
+.info-title{font-size:11px;color:#fff;font-weight:700;margin-bottom:4px;}
+.info-row{display:flex;justify-content:space-between;align-items:center;
+  font-size:9px;color:var(--muted);margin-bottom:3px;}
+.info-row span{color:var(--text);}
+.ibtn{width:100%;padding:6px;border-radius:6px;cursor:pointer;
+  font-size:10px;font-weight:700;border:none;transition:all .1s;margin-top:4px;}
+.ibtn:active{transform:scale(.96);}
+.ibtn.upgrade{background:linear-gradient(135deg,#1a3a6a,#0a1a3a);
+  color:#80c0ff;border:1px solid rgba(64,128,224,.35);}
+.ibtn.sell{background:linear-gradient(135deg,#3a1a0a,#1a0a00);
+  color:#ff9060;border:1px solid rgba(200,100,50,.3);}
+.ibtn.upgrade:disabled{opacity:.4;cursor:not-allowed;}
+
+/* ── TOOLTIP ── */
+#tooltip{position:absolute;pointer-events:none;z-index:20;
+  background:rgba(10,14,20,.95);border:1px solid rgba(160,200,255,.3);
+  border-radius:8px;padding:6px 10px;font-size:10px;color:var(--text);
+  display:none;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.5);}
+#tooltip b{color:#fff;display:block;margin-bottom:2px;}
+
+/* ── WAVE ANNOUNCE ── */
+#wave-announce{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(0,0,0,.8);border:2px solid var(--gold);
+  border-radius:12px;padding:12px 24px;text-align:center;
+  font-size:clamp(14px,4vw,22px);font-weight:700;color:var(--gold);
+  pointer-events:none;display:none;z-index:30;
+  animation:wavePop .4s ease;
+}
+@keyframes wavePop{from{opacity:0;transform:translate(-50%,-50%) scale(.7);}to{opacity:1;transform:translate(-50%,-50%) scale(1);}}
+
+/* ── GAME OVER / WIN ── */
+#endscreen{
+  display:none;position:absolute;inset:0;z-index:50;
+  background:rgba(0,0,0,.88);backdrop-filter:blur(6px);
+  align-items:center;justify-content:center;flex-direction:column;gap:12px;
+  text-align:center;padding:20px;
+}
+#endscreen.show{display:flex;}
+#endscreen h2{font-size:clamp(22px,6vw,36px);font-weight:900;}
+#endscreen p{font-size:clamp(12px,3vw,16px);color:var(--muted);}
+.ebtn{padding:10px 26px;border-radius:8px;cursor:pointer;font-size:clamp(11px,3vw,14px);
+  font-weight:700;letter-spacing:1px;border:none;background:var(--blue);color:#fff;}
+.ebtn:active{transform:scale(.95);}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hstat"><span class="icon">❤️</span><div><div class="val" id="h-lives">20</div><div class="lbl">VIDAS</div></div></div>
+    <div class="hsep"></div>
+    <div class="hstat"><span class="icon">🪙</span><div><div class="val" id="h-gold">150</div><div class="lbl">ORO</div></div></div>
+    <div class="hsep"></div>
+    <div class="hstat"><span class="icon">⚔️</span><div><div class="val" id="h-wave">0/20</div><div class="lbl">OLA</div></div></div>
+    <div class="hsep"></div>
+    <div id="wave-bar-wrap"><div class="lbl" style="margin-bottom:2px;font-size:8px;color:var(--muted)">PROGRESO</div><div id="wave-bar-bg"><div id="wave-bar"></div></div></div>
+    <div class="hsep"></div>
+    <div class="hstat"><span class="icon">💀</span><div><div class="val" id="h-kills">0</div><div class="lbl">KILLS</div></div></div>
+    <div class="hsep"></div>
+    <button class="hbtn start" id="btn-start">▶ INICIAR OLA</button>
+    <button class="hbtn ff" id="btn-ff">⏩ ×1</button>
+  </div>
+  <div id="main">
+    <div id="map-wrap">
+      <canvas id="map-canvas"></canvas>
+      <div id="tooltip"></div>
+      <div id="wave-announce"></div>
+    </div>
+    <div id="sidebar">
+      <div class="sb-title">🏗 TORRES</div>
+      <div id="tower-grid"></div>
+      <div id="info-panel"><div style="font-size:10px;color:var(--muted);text-align:center;margin-top:20px">Selecciona una torre o una celda</div></div>
+    </div>
+  </div>
+</div>
+<div id="endscreen">
+  <h2 id="end-title"></h2>
+  <p id="end-body"></p>
+  <button class="ebtn" id="end-btn">Jugar de nuevo</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// AUDIO
+// ═══════════════════════════════════════════════════════
+let AC=null;
+function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC;}
+function beep(freq,dur,type='square',vol=0.12,delay=0,freqEnd=null){
+  try{
+    const a=ac(),o=a.createOscillator(),g=a.createGain();
+    o.connect(g);g.connect(a.destination);
+    o.type=type;o.frequency.value=freq;
+    if(freqEnd)o.frequency.linearRampToValueAtTime(freqEnd,a.currentTime+delay+dur);
+    const t=a.currentTime+delay;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.start(t);o.stop(t+dur+0.02);
+  }catch(e){}
+}
+function sfxShoot(){beep(400,0.04,'square',0.08);}
+function sfxHit(){beep(180,0.05,'sawtooth',0.1);}
+function sfxDie(){beep(120,0.12,'sawtooth',0.15,0,60);}
+function sfxBuild(){beep(500,0.06,'sine',0.15);beep(700,0.06,'sine',0.12,0.07);}
+function sfxUpgrade(){[400,600,800,1000].forEach((f,i)=>beep(f,0.08,'sine',0.12,i*0.06));}
+function sfxWave(){beep(300,0.15,'sine',0.18);beep(400,0.12,'sine',0.15,0.1);beep(500,0.18,'sine',0.2,0.22);}
+function sfxLeak(){beep(150,0.1,'sawtooth',0.18,0,80);}
+
+// ═══════════════════════════════════════════════════════
+// GRID & MAP
+// ═══════════════════════════════════════════════════════
+const COLS=22, ROWS=14, TOTAL_WAVES=20;
+
+// Path: array of [col,row] waypoints
+const PATH_WPS=[
+  [0,2],[3,2],[3,5],[7,5],[7,1],[12,1],[12,8],[16,8],[16,4],[20,4],[20,11],[12,11],[12,9],
+  [8,9],[8,12],[3,12],[3,10],[0,10]
+];
+// Full path cells (expanded from waypoints)
+function buildPath(){
+  const cells=new Set();
+  const list=[];
+  for(let i=0;i<PATH_WPS.length-1;i++){
+    const [x0,y0]=PATH_WPS[i],[x1,y1]=PATH_WPS[i+1];
+    const dx=Math.sign(x1-x0),dy=Math.sign(y1-y0);
+    let x=x0,y=y0;
+    while(x!==x1||y!==y1){
+      cells.add(`${x},${y}`);
+      list.push([x,y]);
+      x+=dx;y+=dy;
+    }
+    cells.add(`${x1},${y1}`);list.push([x1,y1]);
+  }
+  return{cells,list};
+}
+const {cells:pathCells,list:pathList}=buildPath();
+
+// ═══════════════════════════════════════════════════════
+// TOWER DEFINITIONS
+// ═══════════════════════════════════════════════════════
+const TOWER_DEFS={
+  archer:{
+    name:'Arquero',icon:'🏹',color:'#c07030',
+    cost:60,sellMul:0.6,
+    stats:[
+      {dmg:12,range:2.8,rate:1.2,splash:0,slow:0},
+      {dmg:20,range:3.2,rate:1.4,splash:0,slow:0},
+      {dmg:30,range:3.6,rate:1.6,splash:0,slow:0},
+    ],
+    upgCost:[80,140],
+    desc:'Daño individual rápido',
+    projectile:{color:'#ffcc44',r:3,speed:6},
+  },
+  mage:{
+    name:'Mago',icon:'🔮',color:'#8040c0',
+    cost:100,sellMul:0.6,
+    stats:[
+      {dmg:18,range:2.4,rate:0.7,splash:0.8,slow:0.3},
+      {dmg:28,range:2.8,rate:0.85,splash:1.0,slow:0.4},
+      {dmg:42,range:3.2,rate:1.0,splash:1.2,slow:0.5},
+    ],
+    upgCost:[130,200],
+    desc:'Splash + ralentiza',
+    projectile:{color:'#c060ff',r:5,speed:4},
+  },
+  cannon:{
+    name:'Cañón',icon:'💣',color:'#505060',
+    cost:120,sellMul:0.6,
+    stats:[
+      {dmg:35,range:2.2,rate:0.5,splash:1.5,slow:0},
+      {dmg:60,range:2.6,rate:0.65,splash:1.8,slow:0},
+      {dmg:95,range:3.0,rate:0.8,splash:2.2,slow:0},
+    ],
+    upgCost:[160,240],
+    desc:'Alto daño en área',
+    projectile:{color:'#888898',r:7,speed:3.5},
+  },
+  ice:{
+    name:'Hielo',icon:'❄️',color:'#4090c0',
+    cost:90,sellMul:0.6,
+    stats:[
+      {dmg:8,range:2.6,rate:0.9,splash:1.0,slow:0.55},
+      {dmg:14,range:3.0,rate:1.1,splash:1.3,slow:0.65},
+      {dmg:22,range:3.5,rate:1.3,splash:1.6,slow:0.75},
+    ],
+    upgCost:[110,180],
+    desc:'Ralentiza en área',
+    projectile:{color:'#80d8ff',r:5,speed:5},
+  },
+  sniper:{
+    name:'Francotirador',icon:'🎯',color:'#306030',
+    cost:150,sellMul:0.6,
+    stats:[
+      {dmg:60,range:5.0,rate:0.4,splash:0,slow:0},
+      {dmg:100,range:6.0,rate:0.55,splash:0,slow:0},
+      {dmg:160,range:7.0,rate:0.7,splash:0,slow:0},
+    ],
+    upgCost:[180,280],
+    desc:'Larguísimo alcance',
+    projectile:{color:'#80ff80',r:3,speed:10},
+  },
+  tesla:{
+    name:'Tesla',icon:'⚡',color:'#c0a020',
+    cost:200,sellMul:0.6,
+    stats:[
+      {dmg:25,range:2.0,rate:2.0,splash:0,slow:0.2,chain:2},
+      {dmg:40,range:2.4,rate:2.5,splash:0,slow:0.25,chain:3},
+      {dmg:65,range:2.8,rate:3.0,splash:0,slow:0.3,chain:4},
+    ],
+    upgCost:[220,340],
+    desc:'Cadena de rayos',
+    projectile:{color:'#ffe060',r:4,speed:8},
+  },
+};
+
+// ═══════════════════════════════════════════════════════
+// ENEMY DEFINITIONS
+// ═══════════════════════════════════════════════════════
+function enemyDef(wave){
+  // Scale with wave
+  const s=1+wave*0.12;
+  return{
+    basic:   {name:'Soldado', icon:'👾',hp:40*s, speed:1.0, reward:8,  armor:0,   color:'#c03030', r:8},
+    fast:    {name:'Scout',   icon:'💨',hp:20*s, speed:2.2, reward:6,  armor:0,   color:'#e08020', r:7},
+    tank:    {name:'Tanque',  icon:'🛡️',hp:180*s,speed:0.5, reward:20, armor:0.3, color:'#4060a0', r:11},
+    flying:  {name:'Dragón',  icon:'🐉',hp:60*s, speed:1.4, reward:15, armor:0,   color:'#a030c0', r:9},
+    healer:  {name:'Curador', icon:'💚',hp:45*s, speed:0.9, reward:12, armor:0,   color:'#30c060', r:8},
+    boss:    {name:'JEFE',    icon:'💀',hp:600*s,speed:0.6, reward:80, armor:0.4, color:'#e02020', r:16,isBoss:true},
+  };
+}
+
+// ═══════════════════════════════════════════════════════
+// WAVE DEFINITIONS
+// ═══════════════════════════════════════════════════════
+function makeWave(n){
+  const types=['basic','fast','tank','flying','healer','boss'];
+  const wave=[];
+  const count=6+n*2;
+  for(let i=0;i<count;i++){
+    let type='basic';
+    const r=Math.random();
+    if(n>=2&&r<0.25) type='fast';
+    if(n>=4&&r<0.15) type='tank';
+    if(n>=6&&r<0.12) type='flying';
+    if(n>=8&&r<0.08) type='healer';
+    if(n%5===0&&i===count-1) type='boss';
+    wave.push({type,delay:i*0.8+(Math.random()*0.4)});
+  }
+  return wave;
+}
+
+// ═══════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════
+let gold=150, lives=20, wave=0, kills=0;
+let placedTowers=[];   // {col,row,type,level,cooldown,target}
+let enemies=[];        // active enemies
+let projectiles=[];
+let particles=[];
+let floaters=[];       // floating text
+let selectedTowerType=null;
+let selectedTower=null; // placed tower
+let waveActive=false;
+let waveQueue=[];
+let waveSpawnTimer=0;
+let gameOver=false;
+let fastMode=false;
+let animT=0;
+const TSIZE=32; // tile pixels
+let W=0,H=0,mapW=0,mapH=0,ox=0,oy=0; // offsets to center map
+
+// ═══════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════
+const canvas=document.getElementById('map-canvas');
+const ctx=canvas.getContext('2d');
+const mapWrap=document.getElementById('map-wrap');
+
+function resize(){
+  W=mapWrap.clientWidth; H=mapWrap.clientHeight;
+  canvas.width=W; canvas.height=H;
+  mapW=COLS*TSIZE; mapH=ROWS*TSIZE;
+  // Scale to fit
+  const sc=Math.min(W/mapW, H/mapH)*0.98;
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
+  ox=Math.floor((W-mapW*sc)/2/sc);
+  oy=Math.floor((H-mapH*sc)/2/sc);
+}
+window.addEventListener('resize',()=>{resize();});
+resize();
+
+// ═══════════════════════════════════════════════════════
+// COORDINATE HELPERS
+// ═══════════════════════════════════════════════════════
+function tileCenter(col,row){return{x:(col+0.5)*TSIZE,y:(row+0.5)*TSIZE};}
+function pixToTile(px,py){
+  const sc=Math.min(W/mapW,H/mapH)*0.98;
+  const mx=(px-((W-mapW*sc)/2))/sc;
+  const my=(py-((H-mapH*sc)/2))/sc;
+  return{col:Math.floor(mx/TSIZE),row:Math.floor(my/TSIZE)};
+}
+function isPath(col,row){return pathCells.has(`${col},${row}`);}
+function hasTower(col,row){return placedTowers.some(t=>t.col===col&&t.row===row);}
+function canPlace(col,row){
+  return col>=0&&col<COLS&&row>=0&&row<ROWS&&!isPath(col,row)&&!hasTower(col,row);
+}
+
+// ═══════════════════════════════════════════════════════
+// PATH POSITION HELPERS
+// ═══════════════════════════════════════════════════════
+function pathPosAt(dist){
+  // dist = distance along pathList
+  const idx=Math.floor(dist);
+  if(idx>=pathList.length-1) return{...tileCenter(pathList[pathList.length-1][0],pathList[pathList.length-1][1]),done:true};
+  const [c0,r0]=pathList[idx],[c1,r1]=pathList[idx+1];
+  const frac=dist-idx;
+  const {x:x0,y:y0}=tileCenter(c0,r0);
+  const {x:x1,y:y1}=tileCenter(c1,r1);
+  return{x:x0+(x1-x0)*frac, y:y0+(y1-y0)*frac, done:false};
+}
+
+// ═══════════════════════════════════════════════════════
+// ENEMY FACTORY
+// ═══════════════════════════════════════════════════════
+function spawnEnemy(type,waveN){
+  const def=enemyDef(waveN)[type];
+  const pos=pathPosAt(0);
+  enemies.push({
+    type, ...def,
+    maxHp:def.hp, dist:0,
+    x:pos.x, y:pos.y,
+    slow:0, slowTimer:0,
+    dead:false, reached:false,
+    healTimer:0,id:Math.random(),
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// TOWER LOGIC
+// ═══════════════════════════════════════════════════════
+function placeTower(col,row,type){
+  const def=TOWER_DEFS[type];
+  if(gold<def.cost) return;
+  gold-=def.cost;
+  placedTowers.push({col,row,type,level:0,cooldown:0,id:Math.random()});
+  sfxBuild(); updateHUD();
+}
+
+function upgradeTower(t){
+  const def=TOWER_DEFS[t.type];
+  if(t.level>=def.stats.length-1) return;
+  const cost=def.upgCost[t.level];
+  if(gold<cost) return;
+  gold-=cost; t.level++;
+  sfxUpgrade(); updateHUD(); showTowerInfo(t);
+}
+
+function sellTower(t){
+  const def=TOWER_DEFS[t.type];
+  const refund=Math.floor(def.cost*def.sellMul);
+  def.upgCost.slice(0,t.level).forEach((c,i)=>{ gold+=Math.floor(c*def.sellMul); });
+  gold+=refund;
+  placedTowers=placedTowers.filter(x=>x!==t);
+  selectedTower=null;
+  updateHUD(); showDefaultInfo();
+}
+
+function towerStat(t,key){return TOWER_DEFS[t.type].stats[t.level][key]||0;}
+
+// ═══════════════════════════════════════════════════════
+// COMBAT UPDATE
+// ═══════════════════════════════════════════════════════
+const FPS=60;
+function update(dt){
+  if(gameOver) return;
+  animT+=dt;
+
+  // Wave spawning
+  if(waveActive&&waveQueue.length>0){
+    waveSpawnTimer+=dt;
+    while(waveQueue.length>0&&waveSpawnTimer>=waveQueue[0].delay){
+      const w2=waveQueue.shift();
+      spawnEnemy(w2.type,wave);
+    }
+  }
+
+  // Check wave done
+  if(waveActive&&waveQueue.length===0&&enemies.every(e=>e.dead||e.reached)){
+    waveActive=false;
+    if(wave>=TOTAL_WAVES){ win(); return; }
+    gold+=20; // end-wave bonus
+    updateHUD();
+    document.getElementById('btn-start').textContent='▶ INICIAR OLA';
+  }
+
+  const speed=fastMode?3:1;
+
+  // Move enemies
+  enemies.forEach(e=>{
+    if(e.dead||e.reached) return;
+    e.slowTimer=Math.max(0,e.slowTimer-dt*speed);
+    if(e.slowTimer<=0) e.slow=0;
+
+    const effectiveSpeed=e.speed*(1-e.slow)*(fastMode?3:1);
+    e.dist+=effectiveSpeed*dt*FPS*0.016;
+    const pos=pathPosAt(e.dist);
+    e.x=pos.x; e.y=pos.y;
+
+    // Healer heals nearby
+    if(e.type==='healer'){
+      e.healTimer-=dt*speed;
+      if(e.healTimer<=0){
+        e.healTimer=1.5;
+        enemies.forEach(other=>{
+          if(other===e||other.dead||other.reached) return;
+          if(dist2(e,other)<(TSIZE*2.5)**2)other.hp=Math.min(other.maxHp,other.hp+other.maxHp*0.08);
+        });
+      }
+    }
+
+    if(pos.done){
+      e.reached=true; lives--;
+      sfxLeak();
+      updateHUD();
+      if(lives<=0){gameOver=true;showEnd(false);return;}
+      addFloater(e.x,e.y,'−1 ❤️','#ff4040',30);
+    }
+  });
+
+  // Tower shooting
+  placedTowers.forEach(tower=>{
+    tower.cooldown=Math.max(0,tower.cooldown-dt*speed);
+    if(tower.cooldown>0) return;
+    const rate=towerStat(tower,'rate');
+    const range=towerStat(tower,'range')*TSIZE;
+    const tc=tileCenter(tower.col,tower.row);
+    // Find target: first enemy (closest to end) in range
+    const inRange=enemies.filter(e=>!e.dead&&!e.reached&&dist2(tc,e)<=range*range);
+    if(inRange.length===0) return;
+    // Target: furthest along path
+    inRange.sort((a,b)=>b.dist-a.dist);
+    const target=inRange[0];
+    tower.cooldown=1/rate;
+    // Fire projectile
+    const def=TOWER_DEFS[tower.type];
+    fireProjectile(tower,target,tc,def);
+    sfxShoot();
+  });
+
+  // Move projectiles
+  projectiles.forEach(p=>{
+    if(p.dead) return;
+    // Track target
+    if(p.target&&!p.target.dead&&!p.target.reached){
+      const dx=p.target.x-p.x, dy=p.target.y-p.y;
+      const d=Math.hypot(dx,dy)||1;
+      p.x+=dx/d*p.speed*dt*speed*FPS*0.016;
+      p.y+=dy/d*p.speed*dt*speed*FPS*0.016;
+      if(d<p.speed*2){ // hit
+        hitTarget(p);
+        p.dead=true;
+      }
+    } else p.dead=true;
+  });
+  projectiles=projectiles.filter(p=>!p.dead);
+
+  // Particles
+  particles.forEach(p=>{p.x+=p.vx*dt*speed*60;p.y+=p.vy*dt*speed*60;p.vy+=0.1*dt*speed*60;p.life-=dt*speed*60;});
+  particles=particles.filter(p=>p.life>0);
+  floaters.forEach(f=>{f.y-=0.5*dt*speed*60;f.life-=dt*speed*60;});
+  floaters=floaters.filter(f=>f.life>0);
+
+  // Remove dead enemies
+  enemies=enemies.filter(e=>!e.dead&&!e.reached||(e.reached&&false));
+  enemies=enemies.filter(e=>!e.dead);
+}
+
+function dist2(a,b){return(a.x-b.x)**2+(a.y-b.y)**2;}
+
+function fireProjectile(tower,target,tc,def){
+  const stat=TOWER_DEFS[tower.type].stats[tower.level];
+  projectiles.push({
+    x:tc.x,y:tc.y,target,
+    dmg:stat.dmg, splash:stat.splash||0, slow:stat.slow||0,
+    chain:stat.chain||0,
+    speed:def.projectile.speed*TSIZE*0.5,
+    color:def.projectile.color, r:def.projectile.r,
+    dead:false, towerType:tower.type,
+  });
+}
+
+function hitTarget(p){
+  const splash=p.splash*TSIZE;
+  const targets=splash>0
+    ? enemies.filter(e=>!e.dead&&!e.reached&&Math.hypot(e.x-p.target.x,e.y-p.target.y)<=splash)
+    : [p.target];
+
+  targets.forEach(e=>{
+    if(e.dead||e.reached) return;
+    const dmg=p.dmg*(1-e.armor);
+    e.hp-=dmg;
+    if(p.slow>0){ e.slow=p.slow; e.slowTimer=1.5; }
+    spawnHitParticles(e.x,e.y,p.color);
+    sfxHit();
+    if(e.hp<=0){ killEnemy(e,p); }
+  });
+
+  // Tesla chain
+  if(p.chain>0&&p.target&&!p.target.dead){
+    let chained=[p.target];
+    for(let i=0;i<p.chain;i++){
+      const last=chained[chained.length-1];
+      const next=enemies.find(e=>!e.dead&&!e.reached&&!chained.includes(e)&&dist2(last,e)<(TSIZE*2)**2);
+      if(!next) break;
+      chained.push(next);
+      const dmg=p.dmg*0.7*(1-next.armor);
+      next.hp-=dmg; spawnHitParticles(next.x,next.y,'#ffe060');
+      if(next.hp<=0) killEnemy(next,p);
+      // Arc particle
+      particles.push({x:last.x,y:last.y,vx:(next.x-last.x)*0.1,vy:(next.y-last.y)*0.1,life:8,maxLife:8,color:'#ffe060',r:2});
+    }
+  }
+
+  // Explosion effect for cannon/splash
+  if(p.splash>0) spawnExplosion(p.target.x,p.target.y,p.color);
+}
+
+function killEnemy(e,p){
+  e.dead=true; kills++;
+  gold+=e.reward;
+  addFloater(e.x,e.y,`+${e.reward}🪙`,'#ffd700',45);
+  sfxDie();
+  spawnDeathParticles(e.x,e.y,e.color);
+  updateHUD();
+}
+
+function spawnHitParticles(x,y,col){
+  for(let i=0;i<3;i++) particles.push({x,y,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2-1,life:12,maxLife:12,color:col,r:3});
+}
+function spawnExplosion(x,y,col){
+  for(let i=0;i<10;i++){const a=Math.random()*Math.PI*2;particles.push({x,y,vx:Math.cos(a)*2.5,vy:Math.sin(a)*2.5-1,life:18,maxLife:18,color:col,r:4});}
+}
+function spawnDeathParticles(x,y,col){
+  for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;particles.push({x,y,vx:Math.cos(a)*2,vy:Math.sin(a)*2-1,life:22,maxLife:22,color:col,r:4});}
+}
+function addFloater(x,y,text,color,life){floaters.push({x,y,text,color,life,maxLife:life});}
+
+// ═══════════════════════════════════════════════════════
+// DRAW
+// ═══════════════════════════════════════════════════════
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0a1020'; ctx.fillRect(0,0,W,H);
+
+  const sc=Math.min(W/mapW,H/mapH)*0.98;
+  ctx.save();
+  ctx.translate((W-mapW*sc)/2,(H-mapH*sc)/2);
+  ctx.scale(sc,sc);
+
+  // Grass background
+  ctx.fillStyle='#1a2810'; ctx.fillRect(0,0,mapW,mapH);
+
+  // Grid
+  ctx.strokeStyle='rgba(255,255,255,0.04)'; ctx.lineWidth=1;
+  for(let c=0;c<=COLS;c++){ctx.beginPath();ctx.moveTo(c*TSIZE,0);ctx.lineTo(c*TSIZE,mapH);ctx.stroke();}
+  for(let r=0;r<=ROWS;r++){ctx.beginPath();ctx.moveTo(0,r*TSIZE);ctx.lineTo(mapW,r*TSIZE);ctx.stroke();}
+
+  // Path
+  drawPath();
+
+  // Hover highlight
+  if(selectedTowerType&&hoverCol>=0&&hoverRow>=0){
+    const can=canPlace(hoverCol,hoverRow);
+    ctx.fillStyle=can?'rgba(100,200,100,0.18)':'rgba(200,50,50,0.18)';
+    ctx.fillRect(hoverCol*TSIZE,hoverRow*TSIZE,TSIZE,TSIZE);
+    if(can){
+      const range=TOWER_DEFS[selectedTowerType].stats[0].range*TSIZE;
+      ctx.strokeStyle='rgba(200,230,255,0.2)'; ctx.lineWidth=1;
+      ctx.setLineDash([4,4]);
+      ctx.beginPath(); ctx.arc((hoverCol+.5)*TSIZE,(hoverRow+.5)*TSIZE,range,0,Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Selected tower range ring
+  if(selectedTower){
+    const range=towerStat(selectedTower,'range')*TSIZE;
+    ctx.strokeStyle='rgba(200,230,255,0.35)'; ctx.lineWidth=1.5;
+    ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.arc((selectedTower.col+.5)*TSIZE,(selectedTower.row+.5)*TSIZE,range,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Towers
+  placedTowers.forEach(t=>drawTower(t));
+
+  // Enemies
+  enemies.forEach(e=>{ if(!e.dead) drawEnemy(e); });
+
+  // Projectiles
+  projectiles.forEach(p=>{
+    if(p.dead) return;
+    ctx.fillStyle=p.color;
+    ctx.shadowColor=p.color; ctx.shadowBlur=8;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  });
+
+  // Particles
+  particles.forEach(p=>{
+    const a=p.life/p.maxLife;
+    ctx.globalAlpha=a; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r*a,0,Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+
+  // Floaters
+  floaters.forEach(f=>{
+    const a=Math.min(1,f.life/f.maxLife*2);
+    ctx.globalAlpha=a; ctx.fillStyle=f.color;
+    ctx.font=`bold ${TSIZE*0.4}px Segoe UI`;
+    ctx.textAlign='center'; ctx.fillText(f.text,f.x,f.y);
+  });
+  ctx.globalAlpha=1;
+
+  // Start / end markers
+  ctx.fillStyle='#40ff40'; ctx.font=`bold ${TSIZE*0.55}px Arial`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const s0=tileCenter(pathList[0][0],pathList[0][1]);
+  ctx.fillText('▶',s0.x,s0.y);
+  const sE=tileCenter(pathList[pathList.length-1][0],pathList[pathList.length-1][1]);
+  ctx.fillStyle='#ff4040'; ctx.fillText('⬛',sE.x,sE.y);
+  ctx.textBaseline='alphabetic';
+
+  ctx.restore();
+}
+
+function drawPath(){
+  // Draw path tiles
+  pathList.forEach(([c,r],i)=>{
+    const t=(i/pathList.length);
+    const dirt=ctx.createLinearGradient(c*TSIZE,r*TSIZE,(c+1)*TSIZE,(r+1)*TSIZE);
+    dirt.addColorStop(0,'#4a3520'); dirt.addColorStop(1,'#3a2810');
+    ctx.fillStyle=dirt;
+    ctx.fillRect(c*TSIZE,r*TSIZE,TSIZE,TSIZE);
+    // Worn path texture
+    ctx.fillStyle='rgba(100,70,30,0.3)';
+    ctx.fillRect(c*TSIZE+TSIZE*0.2,r*TSIZE+TSIZE*0.2,TSIZE*0.6,TSIZE*0.6);
+  });
+  // Arrow indicators every few tiles
+  ctx.fillStyle='rgba(200,160,80,0.3)';
+  ctx.font=`${TSIZE*0.5}px Arial`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(let i=1;i<pathList.length-1;i+=4){
+    const [c,r]=pathList[i],[cn,rn]=pathList[i+1]||pathList[i];
+    const dx=cn-c, dy=rn-r;
+    const angle=Math.atan2(dy,dx);
+    ctx.save();
+    ctx.translate((c+.5)*TSIZE,(r+.5)*TSIZE);
+    ctx.rotate(angle);
+    ctx.fillText('›',0,0);
+    ctx.restore();
+  }
+  ctx.textBaseline='alphabetic';
+}
+
+function drawTower(t){
+  const def=TOWER_DEFS[t.type];
+  const x=(t.col+.5)*TSIZE, y=(t.row+.5)*TSIZE;
+  const sz=TSIZE*0.44;
+  const isSelected=t===selectedTower;
+  // Base
+  ctx.fillStyle=def.color+'55';
+  ctx.beginPath(); ctx.arc(x,y,sz*1.1,0,Math.PI*2); ctx.fill();
+  // Body
+  ctx.fillStyle=def.color;
+  if(isSelected){ ctx.shadowColor=def.color; ctx.shadowBlur=12; }
+  ctx.beginPath(); ctx.arc(x,y,sz,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+  // Level dots
+  for(let i=0;i<=t.level;i++){
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(x-sz*0.4+i*sz*0.4,y+sz*0.7,2.5,0,Math.PI*2); ctx.fill();
+  }
+  // Icon
+  ctx.font=`${TSIZE*0.5}px Arial`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(def.icon,x,y);
+  ctx.textBaseline='alphabetic';
+}
+
+function drawEnemy(e){
+  const x=e.x, y=e.y, r=e.r;
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(x,y+r*0.8,r*0.8,r*0.3,0,0,Math.PI*2); ctx.fill();
+  // Body
+  ctx.fillStyle=e.slow>0?'#80c0ff':e.color;
+  if(e.isBoss){ ctx.shadowColor=e.color; ctx.shadowBlur=16; }
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+  // Icon
+  ctx.font=`${r*1.2}px Arial`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(e.icon,x,y);
+  ctx.textBaseline='alphabetic';
+  // HP bar
+  const bw=r*2.2, bh=4;
+  ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(x-bw/2-1,y-r-7,bw+2,bh+2);
+  ctx.fillStyle='#301010'; ctx.fillRect(x-bw/2,y-r-6,bw,bh);
+  const pct=Math.max(0,e.hp/e.maxHp);
+  ctx.fillStyle=pct>.5?'#40c040':pct>.25?'#c0c020':'#c02020';
+  ctx.fillRect(x-bw/2,y-r-6,bw*pct,bh);
+}
+
+// ═══════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════
+function buildTowerGrid(){
+  const grid=document.getElementById('tower-grid');
+  grid.innerHTML='';
+  Object.entries(TOWER_DEFS).forEach(([key,def])=>{
+    const card=document.createElement('div');
+    card.className='tcard';
+    card.dataset.type=key;
+    card.innerHTML=`<span class="tc-icon">${def.icon}</span><span class="tc-name">${def.name}</span><span class="tc-cost">🪙${def.cost}</span>`;
+    card.addEventListener('click',()=>selectTowerType(key));
+    grid.appendChild(card);
+  });
+  updateTowerGrid();
+}
+
+function updateTowerGrid(){
+  document.querySelectorAll('.tcard').forEach(card=>{
+    const type=card.dataset.type;
+    const def=TOWER_DEFS[type];
+    card.classList.toggle('selected',type===selectedTowerType);
+    card.classList.toggle('cant-afford',gold<def.cost);
+  });
+}
+
+function selectTowerType(type){
+  if(selectedTowerType===type){ selectedTowerType=null; }
+  else { selectedTowerType=type; selectedTower=null; }
+  updateTowerGrid();
+  if(selectedTowerType) showTowerTypeInfo(type);
+  else showDefaultInfo();
+}
+
+function showTowerTypeInfo(type){
+  const def=TOWER_DEFS[type];
+  const st=def.stats[0];
+  document.getElementById('info-panel').innerHTML=`
+    <div class="info-title">${def.icon} ${def.name}</div>
+    <div class="info-row">Descripción <span>${def.desc}</span></div>
+    <div class="info-row">Costo <span>🪙 ${def.cost}</span></div>
+    <div class="info-row">Daño <span>${st.dmg}</span></div>
+    <div class="info-row">Alcance <span>${st.range}</span></div>
+    <div class="info-row">Velocidad <span>${st.rate}/s</span></div>
+    ${st.splash?`<div class="info-row">Área <span>${st.splash}</span></div>`:''}
+    ${st.slow?`<div class="info-row">Ralentiza <span>${Math.round(st.slow*100)}%</span></div>`:''}
+    <div style="font-size:9px;color:var(--muted);margin-top:6px;text-align:center">Click en celda vacía para colocar</div>`;
+}
+
+function showTowerInfo(t){
+  if(!t){showDefaultInfo();return;}
+  const def=TOWER_DEFS[t.type];
+  const st=def.stats[t.level];
+  const nextSt=def.stats[t.level+1];
+  const canUpg=t.level<def.stats.length-1;
+  const upgCost=canUpg?def.upgCost[t.level]:0;
+  const sellVal=Math.floor(def.cost*def.sellMul)+def.upgCost.slice(0,t.level).reduce((a,c)=>a+Math.floor(c*def.sellMul),0);
+  document.getElementById('info-panel').innerHTML=`
+    <div class="info-title">${def.icon} ${def.name} Nv.${t.level+1}</div>
+    <div class="info-row">Daño <span>${st.dmg}${nextSt?` → ${nextSt.dmg}`:''}</span></div>
+    <div class="info-row">Alcance <span>${st.range}${nextSt?` → ${nextSt.range}`:''}</span></div>
+    <div class="info-row">Velocidad <span>${st.rate}/s</span></div>
+    ${st.splash?`<div class="info-row">Área <span>${st.splash}</span></div>`:''}
+    ${st.slow?`<div class="info-row">Ralentiza <span>${Math.round(st.slow*100)}%</span></div>`:''}
+    <button class="ibtn upgrade" onclick="upgradeTower(selectedTower)" ${!canUpg||gold<upgCost?'disabled':''}>
+      ${canUpg?`⬆ Mejorar (🪙${upgCost})`:'✅ Máximo nivel'}
+    </button>
+    <button class="ibtn sell" onclick="sellTower(selectedTower)">💰 Vender (🪙${sellVal})</button>`;
+}
+
+function showDefaultInfo(){
+  document.getElementById('info-panel').innerHTML=`<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:20px">Selecciona una torre del panel o una ya colocada</div>`;
+}
+
+function updateHUD(){
+  document.getElementById('h-lives').textContent=lives;
+  document.getElementById('h-gold').textContent=gold;
+  document.getElementById('h-wave').textContent=`${wave}/${TOTAL_WAVES}`;
+  document.getElementById('h-kills').textContent=kills;
+  document.getElementById('wave-bar').style.width=(wave/TOTAL_WAVES*100)+'%';
+  updateTowerGrid();
+}
+
+// ═══════════════════════════════════════════════════════
+// WAVE CONTROL
+// ═══════════════════════════════════════════════════════
+function startWave(){
+  if(waveActive||wave>=TOTAL_WAVES) return;
+  wave++;
+  waveActive=true;
+  waveQueue=makeWave(wave).map((e,i)=>({...e,delay:i*0.7}));
+  waveSpawnTimer=0;
+  sfxWave();
+  updateHUD();
+  document.getElementById('btn-start').textContent='⚔️ OLA EN CURSO';
+  // Wave announce
+  const ann=document.getElementById('wave-announce');
+  ann.textContent=wave%5===0&&wave>0?`💀 OLA ${wave} — ¡JEFE!`:`⚔️ OLA ${wave}`;
+  ann.style.display='block';
+  setTimeout(()=>ann.style.display='none',1800);
+}
+
+// ═══════════════════════════════════════════════════════
+// HOVER & CLICK
+// ═══════════════════════════════════════════════════════
+let hoverCol=-1,hoverRow=-1;
+
+function getCanvasCoords(e){
+  const r=canvas.getBoundingClientRect();
+  const src=e.touches?e.touches[0]:e;
+  return{px:src.clientX-r.left,py:src.clientY-r.top};
+}
+
+canvas.addEventListener('mousemove',e=>{
+  const {px,py}=getCanvasCoords(e);
+  const {col,row}=pixToTile(px,py);
+  hoverCol=col; hoverRow=row;
+  // Tooltip on enemy
+  const sc=Math.min(W/mapW,H/mapH)*0.98;
+  const mx=(px-((W-mapW*sc)/2))/sc;
+  const my=(py-((H-mapH*sc)/2))/sc;
+  const tip=document.getElementById('tooltip');
+  const hovEnemy=enemies.find(e=>!e.dead&&Math.hypot(e.x-mx,e.y-my)<e.r*1.5);
+  if(hovEnemy){
+    tip.style.display='block';
+    tip.style.left=Math.min(px+12,W-160)+'px';
+    tip.style.top=Math.max(10,py-50)+'px';
+    tip.innerHTML=`<b>${hovEnemy.icon} ${hovEnemy.name}</b>HP: ${Math.floor(hovEnemy.hp)}/${Math.floor(hovEnemy.maxHp)}<br>Vel: ${hovEnemy.speed.toFixed(1)} · Armor: ${Math.round(hovEnemy.armor*100)}%`;
+  } else tip.style.display='none';
+});
+canvas.addEventListener('mouseleave',()=>{hoverCol=-1;hoverRow=-1;document.getElementById('tooltip').style.display='none';});
+
+canvas.addEventListener('click',e=>{
+  const {px,py}=getCanvasCoords(e);
+  const {col,row}=pixToTile(px,py);
+  if(col<0||col>=COLS||row<0||row>=ROWS) return;
+  // Check if clicked on existing tower
+  const existing=placedTowers.find(t=>t.col===col&&t.row===row);
+  if(existing){
+    selectedTower=existing;
+    selectedTowerType=null;
+    updateTowerGrid();
+    showTowerInfo(existing);
+    return;
+  }
+  // Place tower
+  if(selectedTowerType&&canPlace(col,row)&&gold>=TOWER_DEFS[selectedTowerType].cost){
+    placeTower(col,row,selectedTowerType);
+  }
+  selectedTower=null;
+});
+
+// ═══════════════════════════════════════════════════════
+// GAME END
+// ═══════════════════════════════════════════════════════
+function win(){
+  gameOver=true;
+  document.getElementById('end-title').textContent='🏆 ¡VICTORIA!';
+  document.getElementById('end-title').style.color='#ffd700';
+  document.getElementById('end-body').textContent=`Completaste las ${TOTAL_WAVES} olas\nKills: ${kills} · Oro: ${gold}`;
+  document.getElementById('endscreen').classList.add('show');
+}
+function showEnd(won){
+  document.getElementById('end-title').textContent='💀 DERROTA';
+  document.getElementById('end-title').style.color='#ff4040';
+  document.getElementById('end-body').textContent=`Llegaste a la ola ${wave}/${TOTAL_WAVES}\nKills: ${kills}`;
+  document.getElementById('endscreen').classList.add('show');
+}
+function resetGame(){
+  gold=150;lives=20;wave=0;kills=0;
+  placedTowers=[];enemies=[];projectiles=[];particles=[];floaters=[];
+  waveActive=false;waveQueue=[];waveSpawnTimer=0;
+  gameOver=false;
+  document.getElementById('endscreen').classList.remove('show');
+  document.getElementById('btn-start').textContent='▶ INICIAR OLA';
+  selectedTower=null; selectedTowerType=null;
+  updateHUD(); updateTowerGrid(); showDefaultInfo();
+}
+
+// ═══════════════════════════════════════════════════════
+// BUTTONS
+// ═══════════════════════════════════════════════════════
+document.getElementById('btn-start').addEventListener('click',startWave);
+document.getElementById('btn-ff').addEventListener('click',()=>{
+  fastMode=!fastMode;
+  const btn=document.getElementById('btn-ff');
+  btn.textContent=fastMode?'⏩ ×3':'⏩ ×1';
+  btn.classList.toggle('on',fastMode);
+});
+document.getElementById('end-btn').addEventListener('click',resetGame);
+
+// ═══════════════════════════════════════════════════════
+// LOOP
+// ═══════════════════════════════════════════════════════
+let lastT=0;
+function loop(ts){
+  const dt=Math.min((ts-lastT)/1000,0.05); lastT=ts;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('load',()=>{
+  setTimeout(()=>{
+    resize(); buildTowerGrid(); updateHUD();
+    requestAnimationFrame(loop);
+  },80);
+});
+</script>
+</body>
+</html>
